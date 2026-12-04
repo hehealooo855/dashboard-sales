@@ -1838,36 +1838,103 @@ def main_dashboard():
                             # --- EXPORT KHUSUS DIREKTUR: HELPER ---
             is_direktur_export = str(st.session_state.get('role', '')).lower() == 'direktur'
 
-            def _build_export_xlsx(df_exp, filter_desc):
+            def _build_export_xlsx(agg_list, individual_blocks, sales_label, start_d, end_d, filter_desc):
+                import xlsxwriter
                 output = io.BytesIO()
-                with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-                    df_exp.to_excel(writer, index=False, sheet_name='Detail Sales')
-                    workbook = writer.book
-                    ws = writer.sheets['Detail Sales']
+                wb = xlsxwriter.Workbook(output, {'in_memory': True, 'strings_to_formulas': False, 'strings_to_urls': False})
+                ws = wb.add_worksheet('Detail Sales')
 
-                    user_identity = f"{st.session_state.get('sales_name', 'Unknown')} ({st.session_state.get('role', 'Unknown').upper()})"
-                    time_stamp = get_current_time_wib().strftime("%Y-%m-%d %H:%M:%S")
-                    watermark_text = f"CONFIDENTIAL DOCUMENT | TRACKED USER: {user_identity} | DOWNLOADED: {time_stamp} | DO NOT DISTRIBUTE"
-                    ws.set_header(f'&C&10{watermark_text}')
+                RP = '"Rp" #,##0'
+                base = {'font_name': 'Calibri', 'font_size': 11, 'border': 1, 'valign': 'vcenter'}
+                def F(**kw): return wb.add_format({**base, **kw})
 
-                    fmt_num = workbook.add_format({'num_format': '#,##0'})
-                    fmt_pct = workbook.add_format({'num_format': '0.0%'})
-                    ws.set_column('A:B', 20)
-                    ws.set_column('C:D', 12, fmt_num)
-                    ws.set_column('E:F', 22, fmt_num)
-                    ws.set_column('G:G', 10, fmt_pct)
-                    ws.set_column('H:H', 45)
-                    ws.set_column('I:I', 20, fmt_num)
-                    ws.autofilter(0, 0, len(df_exp), len(df_exp.columns) - 1)
-                    ws.freeze_panes(1, 0)
+                f_head = F(bold=True, bg_color='#F2F2F2', align='center', text_wrap=True)
+                f_blue_c = F(bg_color='#BDD7EE', align='center', bold=True)
+                f_blue_l = F(bg_color='#BDD7EE', align='left')
+                f_blue_r = F(bg_color='#BDD7EE', align='right', num_format=RP)
+                f_yel_c = F(bg_color='#FFFF00', align='center', bold=True, num_format='#,##0')
+                f_yel_l = F(bg_color='#FFFF00', align='left', bold=True)
+                f_yel_r = F(bg_color='#FFFF00', align='right', bold=True, num_format=RP)
+                f_pink = F(bg_color='#F8CBAD', align='center', bold=True, font_color='#C00000', num_format='0%')
+                f_title = F(bold=True, font_size=12, bg_color='#E7E6E6', align='center')
+                f_info_l = wb.add_format({'font_name': 'Calibri', 'font_size': 11})
+                f_info_b = wb.add_format({'font_name': 'Calibri', 'font_size': 11, 'bold': True})
 
-                    df_info = pd.DataFrame({
-                        'Keterangan': ['Filter yang dipakai', 'Diunduh oleh', 'Waktu unduh'],
-                        'Nilai': [filter_desc, user_identity, time_stamp]
-                    })
-                    df_info.to_excel(writer, index=False, sheet_name='Info Export')
-                    writer.sheets['Info Export'].set_column('A:A', 22)
-                    writer.sheets['Info Export'].set_column('B:B', 110)
+                ws.set_column('A:A', 6)
+                ws.set_column('B:B', 24)
+                ws.set_column('C:C', 12)
+                ws.set_column('D:D', 15)
+                ws.set_column('E:F', 24)
+                ws.set_column('G:G', 10)
+                ws.hide_gridlines(2)
+
+                # Watermark (sama seperti export tab lain)
+                user_identity = f"{st.session_state.get('sales_name', 'Unknown')} ({st.session_state.get('role', 'Unknown').upper()})"
+                time_stamp = get_current_time_wib().strftime("%Y-%m-%d %H:%M:%S")
+                watermark_text = f"CONFIDENTIAL DOCUMENT | TRACKED USER: {user_identity} | DOWNLOADED: {time_stamp} | DO NOT DISTRIBUTE"
+                ws.set_header(f'&C&10{watermark_text}')
+                ws.set_footer(f'&C&10{watermark_text}')
+                ws.set_landscape()
+                ws.set_paper(9)
+                ws.fit_to_pages(1, 0)
+
+                def write_table(r, data_list, total_label):
+                    heads = ['No', 'Brand', 'Target EC', 'Effective Call', 'Target Sales Periode', 'Nominal Orderan', 'Achiev']
+                    for c, h in enumerate(heads):
+                        ws.write(r, c, h, f_head)
+                    ws.set_row(r, 30)
+                    r += 1
+                    tot_t = 0.0
+                    tot_o = 0.0
+                    for idx, d in enumerate(data_list, 1):
+                        outs = d['Outlets'] if d['Outlets'] else [{'Nama Outlet': '-', 'Jumlah': 0}]
+                        last = r + len(outs)
+                        ws.merge_range(r, 0, last, 0, idx, f_blue_c)
+                        ws.merge_range(r, 1, last, 1, str(d['Brand']), f_blue_c)
+                        ws.write(r, 2, int(d['Target EC']), f_yel_c)
+                        ws.write(r, 3, int(d['EC']), f_yel_c)
+                        ws.merge_range(r, 4, last, 4, float(d['Target Periode']), f_yel_r)
+                        ws.write(r, 5, float(d['Omset Period']), f_yel_r)
+                        ws.merge_range(r, 6, last, 6, float(d['Achiev']) / 100, f_pink)
+                        for k, o in enumerate(outs, 1):
+                            ws.merge_range(r + k, 2, r + k, 3, str(o['Nama Outlet']), f_blue_l)
+                            ws.write(r + k, 5, float(o['Jumlah']), f_blue_r)
+                        tot_t += float(d['Target Periode'])
+                        tot_o += float(d['Omset Period'])
+                        r = last + 1
+                    ach = (tot_o / tot_t) if tot_t > 0 else 0
+                    ws.merge_range(r, 0, r, 3, total_label, f_yel_l)
+                    ws.write(r, 4, tot_t, f_yel_r)
+                    ws.write(r, 5, tot_o, f_yel_r)
+                    ws.write(r, 6, ach, f_pink)
+                    return r + 2
+
+                # Blok info di atas
+                r = 0
+                ws.merge_range(r, 0, r, 6, 'Monitoring Salesman (Periode)', f_info_b); r += 1
+                ws.merge_range(r, 0, r, 1, 'Rentang Tanggal', f_info_l)
+                ws.merge_range(r, 2, r, 6, f"{start_d.strftime('%d/%m/%Y')} s/d {end_d.strftime('%d/%m/%Y')}", f_info_b); r += 1
+                ws.merge_range(r, 0, r, 1, 'Salesman Terpilih', f_info_l)
+                ws.merge_range(r, 2, r, 6, str(sales_label), f_info_b); r += 2
+
+                multi = len(individual_blocks) > 1
+                if multi:
+                    ws.merge_range(r, 0, r, 6, 'TABEL KESELURUHAN (GABUNGAN)', f_title); r += 1
+                    r = write_table(r, agg_list, 'GRAND TOTAL')
+
+                for sales_nm, data_list in individual_blocks:
+                    ws.merge_range(r, 0, r, 6, f'Tabel Rincian: {sales_nm}', f_title); r += 1
+                    r = write_table(r, data_list, f'SUBTOTAL {sales_nm}' if multi else 'GRAND TOTAL')
+
+                # Sheet info (jejak audit)
+                ws2 = wb.add_worksheet('Info Export')
+                ws2.set_column('A:A', 22)
+                ws2.set_column('B:B', 110)
+                for i, (k, v) in enumerate([('Filter yang dipakai', filter_desc), ('Diunduh oleh', user_identity), ('Waktu unduh', time_stamp)]):
+                    ws2.write(i, 0, k, f_info_b)
+                    ws2.write(i, 1, v, f_info_l)
+
+                wb.close()
                 return output.getvalue()
 
             def _render_hasil_harian(cache):
@@ -2067,7 +2134,7 @@ def main_dashboard():
             agg_data = {}
             individual_htmls = ""
             n_sales_with_data = 0
-            export_rows = []
+            export_individual = []
 
             # Mask tanggal dihitung sekali (jauh lebih cepat daripada strftime di tiap iterasi)
             tgl_norm = df_master_filtered['Tanggal'].dt.normalize()
@@ -2144,6 +2211,8 @@ def main_dashboard():
                         
                 if sales_table_data:
                     n_sales_with_data += 1
+                    if is_direktur_export:
+                        export_individual.append((sales, sales_table_data))
                     individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales}</h3>'
                     individual_htmls += build_sales_html_table(sales_table_data)
                     
@@ -2182,9 +2251,7 @@ def main_dashboard():
             # Merender seluruh string HTML dalam satu layar iframe
             cache_baru = {'html': all_html_output, 'xlsx': None, 'file_name': None, 'log_action': None}
 
-            if is_direktur_export and export_rows:
-                df_export = pd.DataFrame(export_rows)
-
+            if is_direktur_export and export_individual:
                 sales_desc = "SEMUA" if (not sales_dipilih_manual and not f_area and not f_brand) else ", ".join(f_sales)
                 filter_desc = (
                     f"Tanggal {start_str} s/d {end_str} | Salesman: {sales_desc} | "
@@ -2192,8 +2259,9 @@ def main_dashboard():
                     f"Provinsi: {', '.join(f_prov) or 'Semua'} | Kota: {', '.join(f_kota) or 'Semua'} | "
                     f"Brand: {', '.join(f_brand) or 'Semua'}"
                 )
-
-                cache_baru['xlsx'] = _build_export_xlsx(df_export, filter_desc)
+                cache_baru['xlsx'] = _build_export_xlsx(
+                    agg_table_data, export_individual, sales_names, start_date, end_date, filter_desc
+                )
                 cache_baru['file_name'] = f"Detail_Sales_{start_str}_sd_{end_str}.xlsx"
                 cache_baru['log_action'] = f"EXPORT DETAIL SALES (XLSX) | {filter_desc}"[:400]
 
