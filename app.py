@@ -1838,11 +1838,22 @@ def main_dashboard():
                 
             # --- LOGIKA AUTO-DETECT SALESMAN & VALIDASI ---
             # Jika user memilih Area tapi mengosongkan Salesman, sistem akan otomatis mengambil semua sales di Area tersebut
-            if submit_harian and not f_sales and f_area:
-                f_sales = df_base_harian[df_base_harian['Area'].isin(f_area)]['Penjualan'].astype(str).unique().tolist()
-                
-            if not f_sales or not submit_harian:
-                st.info("Silakan pilih rentang tanggal, nama salesman (atau pilih Area), lalu klik 'Tampilkan Detail'.")
+                        # --- FILTER SALESMAN/AREA BERSIFAT OPSIONAL ---
+            if not submit_harian:
+                st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
+                return
+
+            if not f_sales:
+                if f_area:
+                    # Area dipilih -> ambil semua salesman di area tsb
+                    f_sales = df_base_harian[df_base_harian['Area'].isin(f_area)]['Penjualan'].astype(str).unique().tolist()
+                else:
+                    # Tidak ada Salesman/Area -> semua salesman
+                    f_sales = list(list_sales)
+                f_sales = sorted([s for s in f_sales if s != 'Non-Sales'])
+
+            if not f_sales:
+                st.warning("Tidak ada salesman yang cocok dengan filter.")
                 return
                 
             if isinstance(f_tanggal, tuple):
@@ -1981,16 +1992,27 @@ def main_dashboard():
             
             agg_data = {}
             individual_htmls = ""
-            
+            n_sales_with_data = 0
+
+            # Mask tanggal dihitung sekali (jauh lebih cepat daripada strftime di tiap iterasi)
+            tgl_norm = df_master_filtered['Tanggal'].dt.normalize()
+            mask_period_all = (tgl_norm >= pd.Timestamp(start_date)) & (tgl_norm <= pd.Timestamp(end_date))
+            mask_mtd_all = (tgl_norm >= pd.Timestamp(start_of_month)) & (tgl_norm < pd.Timestamp(start_date))
+            mask_hist_all = tgl_norm <= pd.Timestamp(end_date)
+
             for sales in f_sales:
-                # Menggunakan df_master_filtered agar omset dan RO terkunci sesuai filter lokasi
-                df_period = df_master_filtered[(df_master_filtered['Tanggal'].dt.strftime('%Y-%m-%d') >= start_str) & (df_master_filtered['Tanggal'].dt.strftime('%Y-%m-%d') <= end_str) & (df_master_filtered['Penjualan'] == sales)]
-                df_mtd = df_master_filtered[(df_master_filtered['Tanggal'].dt.strftime('%Y-%m-%d') >= month_str) & (df_master_filtered['Tanggal'].dt.strftime('%Y-%m-%d') < start_str) & (df_master_filtered['Penjualan'] == sales)]
-                
+                mask_s = df_master_filtered['Penjualan'] == sales
+                df_period = df_master_filtered[mask_period_all & mask_s]
+                df_mtd = df_master_filtered[mask_mtd_all & mask_s]
+
                 sales_targets = INDIVIDUAL_TARGETS.get(sales, {})
-                brands_sold_period = df_period[df_period['Jumlah'] > 0]['Merk'].unique()
-                brands_with_target = list(sales_targets.keys())
-                brands_to_show = sorted(list(set(list(brands_sold_period) + brands_with_target)))
+                if f_brand:
+                    # Brand dipilih -> hanya brand itu yang jadi baris
+                    brands_to_show = sorted(f_brand)
+                else:
+                    brands_sold_period = df_period[df_period['Jumlah'] > 0]['Merk'].unique()
+                    brands_with_target = list(sales_targets.keys())
+                    brands_to_show = sorted(list(set(list(brands_sold_period) + brands_with_target)))
                 
                 sales_table_data = []
                 for brand in brands_to_show:
@@ -2010,7 +2032,7 @@ def main_dashboard():
                     ec = len(outlets)
                     achiev = (omset_period / target_periode) * 100 if target_periode > 0 else 0
                     
-                    df_hist_brand = df_master_filtered[(df_master_filtered['Penjualan'] == sales) & (df_master_filtered['Merk'] == brand) & (df_master_filtered['Tanggal'].dt.strftime('%Y-%m-%d') <= end_str)]
+                    df_hist_brand = df_master_filtered[mask_s & mask_hist_all & (df_master_filtered['Merk'] == brand)]
                     total_ro = df_hist_brand['Nama Outlet'].nunique()
                     target_ec_bulanan = total_ro * 0.60
                     
@@ -2021,7 +2043,7 @@ def main_dashboard():
                     target_ec_harian = int(np.ceil(gap_ec / safe_rem_days)) if target_ec_bulanan > 0 else 0
                     target_ec_periode = target_ec_harian * period_workdays
                     
-                    if target_bulanan > 0 or omset_period > 0 or target_ec_periode > 0:
+                    if target_bulanan > 0 or omset_period > 0 or target_ec_periode > 0 or bool(f_brand):
                         sales_table_data.append({'Brand': brand, 'Target EC': target_ec_periode, 'EC': ec, 'Target Periode': target_periode, 'Omset Period': omset_period, 'Achiev': achiev, 'Outlets': outlets.to_dict('records')})
                         
                         if brand not in agg_data:
@@ -2033,6 +2055,7 @@ def main_dashboard():
                         agg_data[brand]['Outlets'].extend(outlets.to_dict('records'))
                         
                 if sales_table_data:
+                    n_sales_with_data += 1
                     individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales}</h3>'
                     individual_htmls += build_sales_html_table(sales_table_data)
                     
@@ -2049,7 +2072,7 @@ def main_dashboard():
                         
                     agg_table_data.append({'Brand': brand, 'Target EC': data['Target EC'], 'EC': data['EC'], 'Target Periode': data['Target Periode'], 'Omset Period': data['Omset Period'], 'Achiev': achiev, 'Outlets': outlets_list})
                 
-                sales_names = ", ".join(f_sales)
+                sales_names = "SEMUA SALESMAN" if len(f_sales) == len(list_sales) else ", ".join(f_sales)
                 all_html_output += f'''
                     <div style="margin-bottom: 20px; color: black; font-family: Calibri, sans-serif;">
                         <table style="border: none; font-size: 15px; text-align: left; width: 450px;">
@@ -2059,8 +2082,9 @@ def main_dashboard():
                         </table>
                     </div>
                 '''
-                all_html_output += '<h3 style="color:black; background-color:#e7e6e6; padding:10px; text-align:center;">TABEL KESELURUHAN (GABUNGAN)</h3>'
-                all_html_output += build_sales_html_table(agg_table_data)
+                if n_sales_with_data > 1:
+                    all_html_output += '<h3 style="color:black; background-color:#e7e6e6; padding:10px; text-align:center;">TABEL KESELURUHAN (GABUNGAN)</h3>'
+                    all_html_output += build_sales_html_table(agg_table_data)
                 all_html_output += individual_htmls
             else:
                 all_html_output += "<p style='color:black;'>Tidak ada transaksi atau target pada rentang waktu dan salesman tersebut.</p>"
