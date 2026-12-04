@@ -1835,6 +1835,63 @@ def main_dashboard():
                     f_brand = st.multiselect("📦 Brand:", list_brand)
                     
                 submit_harian = st.form_submit_button("🔍 Tampilkan Detail")
+                            # --- EXPORT KHUSUS DIREKTUR: HELPER ---
+            is_direktur_export = str(st.session_state.get('role', '')).lower() == 'direktur'
+
+            def _build_export_xlsx(df_exp, filter_desc):
+                output = io.BytesIO()
+                with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+                    df_exp.to_excel(writer, index=False, sheet_name='Detail Sales')
+                    workbook = writer.book
+                    ws = writer.sheets['Detail Sales']
+
+                    user_identity = f"{st.session_state.get('sales_name', 'Unknown')} ({st.session_state.get('role', 'Unknown').upper()})"
+                    time_stamp = get_current_time_wib().strftime("%Y-%m-%d %H:%M:%S")
+                    watermark_text = f"CONFIDENTIAL DOCUMENT | TRACKED USER: {user_identity} | DOWNLOADED: {time_stamp} | DO NOT DISTRIBUTE"
+                    ws.set_header(f'&C&10{watermark_text}')
+
+                    fmt_num = workbook.add_format({'num_format': '#,##0'})
+                    fmt_pct = workbook.add_format({'num_format': '0.0%'})
+                    ws.set_column('A:B', 20)
+                    ws.set_column('C:D', 12, fmt_num)
+                    ws.set_column('E:F', 22, fmt_num)
+                    ws.set_column('G:G', 10, fmt_pct)
+                    ws.set_column('H:H', 45)
+                    ws.set_column('I:I', 20, fmt_num)
+                    ws.autofilter(0, 0, len(df_exp), len(df_exp.columns) - 1)
+                    ws.freeze_panes(1, 0)
+
+                    df_info = pd.DataFrame({
+                        'Keterangan': ['Filter yang dipakai', 'Diunduh oleh', 'Waktu unduh'],
+                        'Nilai': [filter_desc, user_identity, time_stamp]
+                    })
+                    df_info.to_excel(writer, index=False, sheet_name='Info Export')
+                    writer.sheets['Info Export'].set_column('A:A', 22)
+                    writer.sheets['Info Export'].set_column('B:B', 110)
+                return output.getvalue()
+
+            def _render_hasil_harian(cache):
+                if is_direktur_export and cache.get('xlsx'):
+                    st.download_button(
+                        label="📥 Export Detail Sales (Excel) - Khusus Direktur",
+                        data=cache['xlsx'],
+                        file_name=cache['file_name'],
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key="dl_detail_sales_harian",
+                        on_click=log_activity,
+                        args=(st.session_state.get('sales_name', 'Unknown'), cache['log_action']),
+                    )
+                components.html(cache['html'], height=1200, scrolling=True)
+
+            # --- FILTER SALESMAN/AREA BERSIFAT OPSIONAL ---
+            if not submit_harian:
+                cache = st.session_state.get('detail_harian_cache')
+                if cache:
+                    st.caption("ℹ️ Menampilkan hasil dari filter yang terakhir diterapkan. Klik 'Tampilkan Detail' untuk memperbarui.")
+                    _render_hasil_harian(cache)
+                else:
+                    st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
+                return
                 
             # --- LOGIKA AUTO-DETECT SALESMAN & VALIDASI ---
             # Jika user memilih Area tapi mengosongkan Salesman, sistem akan otomatis mengambil semua sales di Area tersebut
@@ -2010,6 +2067,7 @@ def main_dashboard():
             agg_data = {}
             individual_htmls = ""
             n_sales_with_data = 0
+            export_rows = []
 
             # Mask tanggal dihitung sekali (jauh lebih cepat daripada strftime di tiap iterasi)
             tgl_norm = df_master_filtered['Tanggal'].dt.normalize()
@@ -2070,6 +2128,19 @@ def main_dashboard():
                         agg_data[brand]['Target Periode'] += target_periode
                         agg_data[brand]['Omset Period'] += omset_period
                         agg_data[brand]['Outlets'].extend(outlets.to_dict('records'))
+                        if is_direktur_export:
+                            base_row = {
+                                'Salesman': sales, 'Brand': brand,
+                                'Target EC': target_ec_periode, 'EC': ec,
+                                'Target Sales Periode': round(target_periode),
+                                'Omset Brand Periode': omset_period,
+                                'Achiev': achiev / 100,
+                            }
+                            if outlets.empty:
+                                export_rows.append({**base_row, 'Nama Outlet': '-', 'Omset Outlet': 0})
+                            else:
+                                for _, o in outlets.iterrows():
+                                    export_rows.append({**base_row, 'Nama Outlet': o['Nama Outlet'], 'Omset Outlet': o['Jumlah']})
                         
                 if sales_table_data:
                     n_sales_with_data += 1
@@ -2109,7 +2180,25 @@ def main_dashboard():
             all_html_output += '</div>'
             
             # Merender seluruh string HTML dalam satu layar iframe
-            components.html(all_html_output, height=1200, scrolling=True)
+            cache_baru = {'html': all_html_output, 'xlsx': None, 'file_name': None, 'log_action': None}
+
+            if is_direktur_export and export_rows:
+                df_export = pd.DataFrame(export_rows)
+
+                sales_desc = "SEMUA" if (not sales_dipilih_manual and not f_area and not f_brand) else ", ".join(f_sales)
+                filter_desc = (
+                    f"Tanggal {start_str} s/d {end_str} | Salesman: {sales_desc} | "
+                    f"Area: {', '.join(f_area) or 'Semua'} | Kategori: {f_kategori} | "
+                    f"Provinsi: {', '.join(f_prov) or 'Semua'} | Kota: {', '.join(f_kota) or 'Semua'} | "
+                    f"Brand: {', '.join(f_brand) or 'Semua'}"
+                )
+
+                cache_baru['xlsx'] = _build_export_xlsx(df_export, filter_desc)
+                cache_baru['file_name'] = f"Detail_Sales_{start_str}_sd_{end_str}.xlsx"
+                cache_baru['log_action'] = f"EXPORT DETAIL SALES (XLSX) | {filter_desc}"[:400]
+
+            st.session_state['detail_harian_cache'] = cache_baru
+            _render_hasil_harian(cache_baru)
             
         # Panggil fragment ke layar
         render_detail_sales_harian()
