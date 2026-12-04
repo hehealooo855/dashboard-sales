@@ -1843,6 +1843,8 @@ def main_dashboard():
                 st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
                 return
 
+            sales_dipilih_manual = bool(f_sales)
+
             if not f_sales:
                 if f_area:
                     # Area dipilih -> ambil semua salesman di area tsb
@@ -1878,6 +1880,21 @@ def main_dashboard():
                 df_master_filtered = df_master_filtered[df_master_filtered['Kota'].isin(f_kota)]
             if f_brand:
                 df_master_filtered = df_master_filtered[df_master_filtered['Merk'].isin(f_brand)]
+            # --- BRAND DIPILIH & SALESMAN TIDAK DIPILIH MANUAL ---
+            # Tampilkan hanya: (a) salesman yang punya target di brand tsb,
+            # atau (b) salesman yang punya omset di brand tsb pada periode (mis. salah input nama)
+            if f_brand and not sales_dipilih_manual:
+                tgl_f = df_master_filtered['Tanggal'].dt.normalize()
+                mask_per_f = (tgl_f >= pd.Timestamp(start_date)) & (tgl_f <= pd.Timestamp(end_date))
+                sales_ada_omset = set(
+                    df_master_filtered[mask_per_f & (df_master_filtered['Jumlah'] != 0)]['Penjualan'].astype(str).unique()
+                )
+                sales_punya_target = {s for s, t in INDIVIDUAL_TARGETS.items() if any(b in t for b in f_brand)}
+                f_sales = [s for s in f_sales if (s in sales_punya_target) or (s in sales_ada_omset)]
+
+            if not f_sales:
+                st.warning("Tidak ada salesman yang cocok dengan filter.")
+                return
 
             # 2. LOGIKA HARI KERJA PERIODE & SISA BULAN
             period_workdays = 0
@@ -2072,7 +2089,7 @@ def main_dashboard():
                         
                     agg_table_data.append({'Brand': brand, 'Target EC': data['Target EC'], 'EC': data['EC'], 'Target Periode': data['Target Periode'], 'Omset Period': data['Omset Period'], 'Achiev': achiev, 'Outlets': outlets_list})
                 
-                sales_names = "SEMUA SALESMAN" if len(f_sales) == len(list_sales) else ", ".join(f_sales)
+                sales_names = "SEMUA SALESMAN" if (not sales_dipilih_manual and not f_area and not f_brand) else ", ".join(f_sales)
                 all_html_output += f'''
                     <div style="margin-bottom: 20px; color: black; font-family: Calibri, sans-serif;">
                         <table style="border: none; font-size: 15px; text-align: left; width: 450px;">
