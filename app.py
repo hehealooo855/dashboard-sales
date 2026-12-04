@@ -2195,20 +2195,7 @@ def main_dashboard():
                         agg_data[brand]['Target Periode'] += target_periode
                         agg_data[brand]['Omset Period'] += omset_period
                         agg_data[brand]['Outlets'].extend(outlets.to_dict('records'))
-                        if is_direktur_export:
-                            base_row = {
-                                'Salesman': sales, 'Brand': brand,
-                                'Target EC': target_ec_periode, 'EC': ec,
-                                'Target Sales Periode': round(target_periode),
-                                'Omset Brand Periode': omset_period,
-                                'Achiev': achiev / 100,
-                            }
-                            if outlets.empty:
-                                export_rows.append({**base_row, 'Nama Outlet': '-', 'Omset Outlet': 0})
-                            else:
-                                for _, o in outlets.iterrows():
-                                    export_rows.append({**base_row, 'Nama Outlet': o['Nama Outlet'], 'Omset Outlet': o['Jumlah']})
-                        
+                                          
                 if sales_table_data:
                     n_sales_with_data += 1
                     if is_direktur_export:
