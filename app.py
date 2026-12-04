@@ -1873,7 +1873,7 @@ def main_dashboard():
             def _render_hasil_harian(cache):
                 if is_direktur_export and cache.get('xlsx'):
                     st.download_button(
-                        label="📥 Export Detail Sales (Excel) - Khusus Direktur",
+                        label="📥 Export Detail Sales (Excel)",
                         data=cache['xlsx'],
                         file_name=cache['file_name'],
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
