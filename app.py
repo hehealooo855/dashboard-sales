@@ -1804,7 +1804,6 @@ def main_dashboard():
 
             # 1. UI FILTER RENTANG WAKTU, MULTI SALESMAN, LOKASI, BRAND & KATEGORI
             list_sales = sorted(df_base_harian['Penjualan'].astype(str).unique())
-            list_sales = [s for s in list_sales if s != 'Non-Sales']
             
             list_provinsi = sorted(df_base_harian['Provinsi'].astype(str).dropna().unique()) if 'Provinsi' in df_base_harian.columns else []
             list_kota = sorted(df_base_harian['Kota'].astype(str).dropna().unique()) if 'Kota' in df_base_harian.columns else []
@@ -1976,7 +1975,7 @@ def main_dashboard():
                 else:
                     # Tidak ada Salesman/Area -> semua salesman
                     f_sales = list(list_sales)
-                f_sales = sorted([s for s in f_sales if s != 'Non-Sales'])
+                f_sales = sorted([s for s in f_sales if s != 'Non-Sales']) + (['Non-Sales'] if 'Non-Sales' in f_sales else [])
 
             if not f_sales:
                 st.warning("Tidak ada salesman yang cocok dengan filter.")
@@ -2184,6 +2183,8 @@ def main_dashboard():
                     
                     target_ec_harian = int(np.ceil(gap_ec / safe_rem_days)) if target_ec_bulanan > 0 else 0
                     target_ec_periode = target_ec_harian * period_workdays
+                    if sales == 'Non-Sales':
+                        target_ec_periode = 0
                     
                     if target_bulanan > 0 or omset_period > 0 or target_ec_periode > 0 or bool(f_brand):
                         sales_table_data.append({'Brand': brand, 'Target EC': target_ec_periode, 'EC': ec, 'Target Periode': target_periode, 'Omset Period': omset_period, 'Achiev': achiev, 'Outlets': outlets.to_dict('records')})
@@ -2198,9 +2199,10 @@ def main_dashboard():
                                           
                 if sales_table_data:
                     n_sales_with_data += 1
+                    sales_label_tbl = "NON-SALES (nama fakturis kosong / tidak terdaftar)" if sales == 'Non-Sales' else sales
                     if is_direktur_export:
-                        export_individual.append((sales, sales_table_data))
-                    individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales}</h3>'
+                        export_individual.append((sales_label_tbl, sales_table_data))
+                    individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales_label_tbl}</h3>'
                     individual_htmls += build_sales_html_table(sales_table_data)
                     
             if agg_data:
