@@ -281,7 +281,11 @@ SALES_MAPPING = {
     "HABIBI - FZ": "HABIBI",
     "JAYA - MARIANA": "MARIANA",
     "MAS - MITHA": "MITHA",
-    "SMT - HAMZA": "HAMZAH",
+}
+
+# Alias nama sales (salah ketik / singkatan) -> nama resmi. Dicocokkan sebagai KATA utuh.
+SALES_ALIASES = {
+    "HAMZA": "HAMZAH",
 }
 
 def log_activity(user, action):
