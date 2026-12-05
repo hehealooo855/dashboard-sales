@@ -280,12 +280,7 @@ SALES_MAPPING = {
     "PMT-WIRA": "WIRA",
     "HABIBI - FZ": "HABIBI",
     "JAYA - MARIANA": "MARIANA",
-    "MAS - MITHA": "MITHA"
-}
-
-# Alias nama sales (salah ketik / singkatan) -> nama resmi.
-# Dicocokkan sebagai KATA utuh, jadi "SMT - HAMZA" dan "HAMZA" sama-sama terbaca sebagai HAMZAH.
-SALES_ALIASES = {
+    "MAS - MITHA": "MITHA",
     "HAMZA": "HAMZAH",
 }
 
