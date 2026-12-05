@@ -2254,6 +2254,44 @@ def main_dashboard():
 
             st.session_state['detail_harian_cache'] = cache_baru
             _render_hasil_harian(cache_baru)
+            if is_direktur_export:
+                with st.expander("🔍 Cek Selisih Omset (Diagnostik)"):
+                    tgl_all = df_base_harian['Tanggal'].dt.normalize()
+                    df_cek = df_base_harian[(tgl_all >= pd.Timestamp(start_date)) & (tgl_all <= pd.Timestamp(end_date))]
+                    if f_brand:
+                        df_cek = df_cek[df_cek['Merk'].isin(f_brand)]
+
+                    total_raw = df_cek['Jumlah'].sum()
+                    df_lolos = df_master_filtered[mask_period_all & df_master_filtered['Penjualan'].isin(f_sales)]
+                    total_tampil = df_lolos['Jumlah'].sum()
+                    total_retur = df_cek[df_cek['Jumlah'] < 0]['Jumlah'].sum()
+
+                    c_d1, c_d2, c_d3, c_d4 = st.columns(4)
+                    c_d1.metric("Omset mentah (periode & brand)", format_idr(total_raw))
+                    c_d2.metric("Omset di tabel Monitoring", format_idr(total_tampil))
+                    c_d3.metric("Selisih", format_idr(total_raw - total_tampil))
+                    c_d4.metric("Total retur/negatif", format_idr(total_retur))
+
+                    st.markdown("**Rincian per Salesman (data mentah)**")
+                    df_rinci = df_cek.groupby('Penjualan', observed=True)['Jumlah'].sum().reset_index()
+                    df_rinci['Tampil di Monitoring?'] = df_rinci['Penjualan'].astype(str).isin(f_sales).map({True: 'Ya', False: 'TIDAK'})
+                    df_rinci['Jumlah'] = df_rinci['Jumlah'].apply(format_idr)
+                    st.dataframe(df_rinci, use_container_width=True, hide_index=True)
+
+                    st.markdown("**Baris 'Non-Sales': nama asli yang diketik fakturis**")
+                    df_ns = df_cek[df_cek['Penjualan'].astype(str) == 'Non-Sales']
+                    if not df_ns.empty:
+                        df_ns_r = df_ns.groupby(['Sales_Asli_Fakturis', 'Merk'], observed=True)['Jumlah'].sum().reset_index().sort_values('Jumlah', ascending=False)
+                        df_ns_r['Jumlah'] = df_ns_r['Jumlah'].apply(format_idr)
+                        st.dataframe(df_ns_r, use_container_width=True, hide_index=True)
+                    else:
+                        st.caption("Tidak ada baris Non-Sales pada periode ini.")
+
+                    if f_brand:
+                        st.markdown("**Daftar barang yang tergabung ke brand terpilih (cek barang asing)**")
+                        df_brg = df_cek.groupby('Nama Barang')['Jumlah'].sum().reset_index().sort_values('Jumlah', ascending=False).head(30)
+                        df_brg['Jumlah'] = df_brg['Jumlah'].apply(format_idr)
+                        st.dataframe(df_brg, use_container_width=True, hide_index=True)
             
         # Panggil fragment ke layar
         render_detail_sales_harian()
