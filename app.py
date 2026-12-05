@@ -281,7 +281,7 @@ SALES_MAPPING = {
     "HABIBI - FZ": "HABIBI",
     "JAYA - MARIANA": "MARIANA",
     "MAS - MITHA": "MITHA",
-    "HAMZA": "HAMZAH",
+    "SMT - HAMZA": "HAMZAH",
 }
 
 def log_activity(user, action):
