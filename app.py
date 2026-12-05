@@ -283,6 +283,12 @@ SALES_MAPPING = {
     "MAS - MITHA": "MITHA"
 }
 
+# Alias nama sales (salah ketik / singkatan) -> nama resmi.
+# Dicocokkan sebagai KATA utuh, jadi "SMT - HAMZA" dan "HAMZA" sama-sama terbaca sebagai HAMZAH.
+SALES_ALIASES = {
+    "HAMZA": "HAMZAH",
+}
+
 def log_activity(user, action):
     log_file = 'audit_log.csv'
     timestamp = get_current_time_wib().strftime("%Y-%m-%d %H:%M:%S")
@@ -457,8 +463,9 @@ def load_data_from_url():
             for official_name in valid_sales_names_sorted:
                 pattern = r'\b' + re.escape(official_name) + r'\b'
                 if re.search(pattern, raw_upper): return official_name
+            for alias, official_name in SALES_ALIASES.items():
+                if re.search(r'\b' + re.escape(alias) + r'\b', raw_upper): return official_name
             return raw_upper # Erni ST tetap akan keluar sebagai 'ERNI ST' di tahap ini
-            
         df['Penjualan'] = df['Penjualan'].apply(smart_sales_mapper)
         
         # --- KAMERA PENGINTAI STATUS SEBELUM AUTO-HEALING ---
