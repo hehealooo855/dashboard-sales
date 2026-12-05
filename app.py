@@ -2019,6 +2019,26 @@ def main_dashboard():
                 st.warning("Tidak ada salesman yang cocok dengan filter.")
                 return
 
+            # --- NON-SALES: tampilkan sebagai nama asli yang diketik fakturis ---
+            sales_asli_clean = df_master_filtered['Sales_Asli_Fakturis'].astype(str).str.strip().str.upper()
+            sales_asli_clean = sales_asli_clean.where(
+                ~sales_asli_clean.isin(['NAN', 'NONE', '', '-', '0', '0.0']), 'KOSONG (BELUM DIINPUT)'
+            )
+            sales_tampil = df_master_filtered['Penjualan'].astype(str)
+            sales_tampil = sales_tampil.where(sales_tampil != 'Non-Sales', sales_asli_clean)
+            df_master_filtered = df_master_filtered.assign(Sales_Tampil=sales_tampil)
+
+            if 'Non-Sales' in f_sales:
+                f_sales = [s for s in f_sales if s != 'Non-Sales']
+                tgl_ns = df_master_filtered['Tanggal'].dt.normalize()
+                mask_ns_per = (
+                    (tgl_ns >= pd.Timestamp(start_date)) & (tgl_ns <= pd.Timestamp(end_date))
+                    & (df_master_filtered['Penjualan'].astype(str) == 'Non-Sales')
+                    & (df_master_filtered['Jumlah'] != 0)
+                )
+                nama_ns = sorted(df_master_filtered.loc[mask_ns_per, 'Sales_Tampil'].unique().tolist())
+                f_sales = f_sales + nama_ns   # nama non-sales ditaruh paling bawah
+
             # 2. LOGIKA HARI KERJA PERIODE & SISA BULAN
             period_workdays = 0
             curr_date = start_date
@@ -2134,6 +2154,7 @@ def main_dashboard():
             individual_htmls = ""
             n_sales_with_data = 0
             export_individual = []
+            sales_resmi = set(INDIVIDUAL_TARGETS.keys()) | set(TARGET_DATABASE.keys())
 
             # Mask tanggal dihitung sekali (jauh lebih cepat daripada strftime di tiap iterasi)
             tgl_norm = df_master_filtered['Tanggal'].dt.normalize()
@@ -2142,7 +2163,7 @@ def main_dashboard():
             mask_hist_all = tgl_norm <= pd.Timestamp(end_date)
 
             for sales in f_sales:
-                mask_s = df_master_filtered['Penjualan'] == sales
+                mask_s = df_master_filtered['Sales_Tampil'] == sales
                 df_period = df_master_filtered[mask_period_all & mask_s]
                 df_mtd = df_master_filtered[mask_mtd_all & mask_s]
 
@@ -2183,8 +2204,8 @@ def main_dashboard():
                     
                     target_ec_harian = int(np.ceil(gap_ec / safe_rem_days)) if target_ec_bulanan > 0 else 0
                     target_ec_periode = target_ec_harian * period_workdays
-                    if sales == 'Non-Sales':
-                        target_ec_periode = 0
+                    if sales not in sales_resmi:
+                        target_ec_periode = 0   # nama non-sales tidak punya target EC
                     
                     if target_bulanan > 0 or omset_period > 0 or target_ec_periode > 0 or bool(f_brand):
                         sales_table_data.append({'Brand': brand, 'Target EC': target_ec_periode, 'EC': ec, 'Target Periode': target_periode, 'Omset Period': omset_period, 'Achiev': achiev, 'Outlets': outlets.to_dict('records')})
@@ -2199,10 +2220,9 @@ def main_dashboard():
                                           
                 if sales_table_data:
                     n_sales_with_data += 1
-                    sales_label_tbl = "NON-SALES (nama fakturis kosong / tidak terdaftar)" if sales == 'Non-Sales' else sales
                     if is_direktur_export:
-                        export_individual.append((sales_label_tbl, sales_table_data))
-                    individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales_label_tbl}</h3>'
+                        export_individual.append((sales, sales_table_data))
+                    individual_htmls += f'<h3 style="color:black; margin-top:30px; border-bottom: 2px solid black;">Tabel Rincian: {sales}</h3>'
                     individual_htmls += build_sales_html_table(sales_table_data)
                     
             if agg_data:
@@ -2264,7 +2284,7 @@ def main_dashboard():
                         df_cek = df_cek[df_cek['Merk'].isin(f_brand)]
 
                     total_raw = df_cek['Jumlah'].sum()
-                    df_lolos = df_master_filtered[mask_period_all & df_master_filtered['Penjualan'].isin(f_sales)]
+                    df_lolos = df_master_filtered[mask_period_all & df_master_filtered['Sales_Tampil'].isin(f_sales)]
                     total_tampil = df_lolos['Jumlah'].sum()
                     total_retur = df_cek[df_cek['Jumlah'] < 0]['Jumlah'].sum()
 
@@ -2276,7 +2296,10 @@ def main_dashboard():
 
                     st.markdown("**Rincian per Salesman (data mentah)**")
                     df_rinci = df_cek.groupby('Penjualan', observed=True)['Jumlah'].sum().reset_index()
-                    df_rinci['Tampil di Monitoring?'] = df_rinci['Penjualan'].astype(str).isin(f_sales).map({True: 'Ya', False: 'TIDAK'})
+                    ns_masuk = any(s not in sales_resmi for s in f_sales)
+                    df_rinci['Tampil di Monitoring?'] = df_rinci['Penjualan'].astype(str).apply(
+                        lambda s: 'Ya' if (s in f_sales or (s == 'Non-Sales' and ns_masuk)) else 'TIDAK'
+                    )
                     df_rinci['Jumlah'] = df_rinci['Jumlah'].apply(format_idr)
                     st.dataframe(df_rinci, use_container_width=True, hide_index=True)
 
