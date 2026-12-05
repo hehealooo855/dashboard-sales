@@ -2021,13 +2021,27 @@ def main_dashboard():
                 st.warning("Tidak ada salesman yang cocok dengan filter.")
                 return
 
-            # --- NON-SALES: tampilkan sebagai nama asli yang diketik fakturis ---
-            sales_asli_clean = df_master_filtered['Sales_Asli_Fakturis'].astype(str).str.strip().str.upper()
-            sales_asli_clean = sales_asli_clean.where(
-                ~sales_asli_clean.isin(['NAN', 'NONE', '', '-', '0', '0.0']), 'KOSONG (BELUM DIINPUT)'
-            )
-            sales_tampil = df_master_filtered['Penjualan'].astype(str)
-            sales_tampil = sales_tampil.where(sales_tampil != 'Non-Sales', sales_asli_clean)
+            # --- NON-SALES: pulihkan nama dari alias; sisanya tampil sebagai nama asli ---
+            sales_resmi_all = sorted(set(INDIVIDUAL_TARGETS.keys()) | set(TARGET_DATABASE.keys()), key=len, reverse=True)
+
+            def _pulihkan_nama(raw):
+                s = str(raw).strip().upper()
+                if s in ['NAN', 'NONE', '', '-', '0', '0.0']:
+                    return 'KOSONG (BELUM DIINPUT)'
+                s = SALES_MAPPING.get(s, s)
+                for nm in sales_resmi_all:
+                    if re.search(r'\b' + re.escape(nm) + r'\b', s):
+                        return nm
+                for al, nm in SALES_ALIASES.items():
+                    if re.search(r'\b' + re.escape(al) + r'\b', s):
+                        return nm
+                return s
+
+            is_ns = df_master_filtered['Penjualan'].astype(str) == 'Non-Sales'
+            asli_str = df_master_filtered['Sales_Asli_Fakturis'].astype(str)
+            peta_nama = {n: _pulihkan_nama(n) for n in asli_str[is_ns].unique()}
+            sales_tampil = df_master_filtered['Penjualan'].astype(str).copy()
+            sales_tampil.loc[is_ns] = asli_str[is_ns].map(peta_nama)
             df_master_filtered = df_master_filtered.assign(Sales_Tampil=sales_tampil)
 
             if 'Non-Sales' in f_sales:
@@ -2035,11 +2049,11 @@ def main_dashboard():
                 tgl_ns = df_master_filtered['Tanggal'].dt.normalize()
                 mask_ns_per = (
                     (tgl_ns >= pd.Timestamp(start_date)) & (tgl_ns <= pd.Timestamp(end_date))
-                    & (df_master_filtered['Penjualan'].astype(str) == 'Non-Sales')
+                    & is_ns.reindex(df_master_filtered.index, fill_value=False)
                     & (df_master_filtered['Jumlah'] != 0)
                 )
                 nama_ns = sorted(df_master_filtered.loc[mask_ns_per, 'Sales_Tampil'].unique().tolist())
-                f_sales = f_sales + nama_ns   # nama non-sales ditaruh paling bawah
+                f_sales = f_sales + [n for n in nama_ns if n not in f_sales]
 
             # 2. LOGIKA HARI KERJA PERIODE & SISA BULAN
             period_workdays = 0
