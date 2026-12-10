@@ -1972,7 +1972,7 @@ def main_dashboard():
                 st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
                 return
 
-            sales_dipilih_manual = bool(f_sales)
+            f_sales_manual = list(f_sales)   # salesman yang dipilih manual, dipakai untuk nama file export
 
             if not f_sales:
                 if f_area:
@@ -2291,7 +2291,26 @@ def main_dashboard():
                 cache_baru['xlsx'] = _build_export_xlsx(
                     agg_table_data, export_individual, sales_names, start_date, end_date, filter_desc
                 )
-                cache_baru['file_name'] = f"Detail_Sales_{start_str}_sd_{end_str}.xlsx"
+                def _bersih_nama(teks):
+                    # Buang karakter yang tidak aman untuk nama file (spasi, &, kurung, dll.) -> "_"
+                    return re.sub(r'[^A-Za-z0-9]+', '_', str(teks)).strip('_')
+
+                if f_sales_manual:
+                    bagian_sales = _bersih_nama(f_sales_manual[0]) if len(f_sales_manual) == 1 else "MultiSales"
+                else:
+                    bagian_sales = ""
+
+                if f_brand:
+                    bagian_brand = _bersih_nama(f_brand[0]) if len(f_brand) == 1 else "MultiBrand"
+                else:
+                    bagian_brand = ""
+
+                if bagian_sales and bagian_brand:
+                    akhiran_nama = f"{bagian_sales}-{bagian_brand}"
+                else:
+                    akhiran_nama = bagian_sales or bagian_brand or "SemuaBrand"
+
+                cache_baru['file_name'] = f"DetailSales_{start_str}sd{end_str}_{akhiran_nama}.xlsx"
                 cache_baru['log_action'] = f"EXPORT DETAIL SALES (XLSX) | {filter_desc}"[:400]
 
             st.session_state['detail_harian_cache'] = cache_baru
