@@ -1967,19 +1967,25 @@ def main_dashboard():
                 
             # --- LOGIKA AUTO-DETECT SALESMAN & VALIDASI ---
             # Jika user memilih Area tapi mengosongkan Salesman, sistem akan otomatis mengambil semua sales di Area tersebut
-                        # --- FILTER SALESMAN/AREA BERSIFAT OPSIONAL ---
+            # --- FILTER SALESMAN/AREA BERSIFAT OPSIONAL ---
             if not submit_harian:
-                st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
+                cache = st.session_state.get('detail_harian_cache')
+                if cache:
+                    st.caption("ℹ️ Menampilkan hasil dari filter yang terakhir diterapkan. Klik 'Tampilkan Detail' untuk memperbarui.")
+                    _render_hasil_harian(cache)
+                else:
+                    st.info("Atur filter (semua opsional), lalu klik 'Tampilkan Detail'.")
                 return
 
-            f_sales_manual = list(f_sales)   # salesman yang dipilih manual, dipakai untuk nama file export
+            sales_dipilih_manual = bool(f_sales)
+            f_sales_manual = list(f_sales)   # salesman yang dipilih manual (untuk nama file export)
 
             if not f_sales:
                 if f_area:
                     # Area dipilih -> ambil semua salesman di area tsb
                     f_sales = df_base_harian[df_base_harian['Area'].isin(f_area)]['Penjualan'].astype(str).unique().tolist()
                 else:
-                    # Tidak ada Salesman/Area -> semua salesman
+                    # Tidak ada Salesman/Area -> semua salesman (termasuk Non-Sales)
                     f_sales = list(list_sales)
                 f_sales = sorted([s for s in f_sales if s != 'Non-Sales']) + (['Non-Sales'] if 'Non-Sales' in f_sales else [])
 
