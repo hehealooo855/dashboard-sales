@@ -269,7 +269,7 @@ BRAND_ALIASES = {
     "Milano": ["MILANO"], "Remar": ["REMAR"], "Beautica": ["BEAUTICA"], "Maskit": ["MASKIT"],
     "Claresta": ["CLARESTA"], "Birth Beyond": ["BIRTH"], "Rose All Day": ["ROSE ALL DAY"],
     "Everpure": ["EVERPURE"], "Cosline": ["COSLINE"], "NAMA": ["NAMA"], "Rosanna": ["ROSANNA"], "Summer": ["SUMMER"], "Sombong": ["SOMBONG", "SBG"], "Nurilab": ["NURILAB"],
-    "Elvicto": ["ELVICTO"], "Onix": ["ONIX"], "Felaufee": ["FELAUFEE"], "Barsten": {"BARS"}
+    "Elvicto": ["ELVICTO"], "Onix": ["ONIX"], "Felaufee": ["FELAUFEE"], "Barsten": {"BARS"}, "Maange": ["MAANGE"], "Magefy": ["MAGEFY"], "Breteil": ["BRETEIL"], "ROCKSWEET": ["ROCKSWEET"], "UYAAI": ["UYAAI"]
 }
 
 SALES_MAPPING = {
